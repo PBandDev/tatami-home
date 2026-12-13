@@ -1,0 +1,329 @@
+diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
+index 9b220f6..4abd088 100644
+--- a/app/src/main/AndroidManifest.xml
++++ b/app/src/main/AndroidManifest.xml
+@@ -72,9 +72,11 @@
+         <provider android:authorities="com.skyworth.tv.sdk.provider" />
+     </queries>
+
++    <!-- Tatami: the launcher's classes keep their package (com.gathin.tvhome, the Gradle namespace), so
++         ".Name" below means com.gathin.tvhome.Name. Tatami's own classes are named in full. -->
+     <application
+-        android:label="@string/app_name"
+-        android:icon="@mipmap/ic_launcher"
++        android:label="@string/tatami_home_name"
++        android:icon="@drawable/icon"
+         android:banner="@drawable/banner"
+         android:theme="@style/Theme.TvHome"
+         android:allowBackup="false"
+@@ -254,5 +256,46 @@
+                 android:name="android.accessibilityservice"
+                 android:resource="@xml/input_key_service" />
+         </service>
++
++        <!-- Tatami: the floor plan on its own, from its tile in any launcher. OK opens the effects. It and the
++             effects list have a task of their own: in Home's task, a tile's launch would only bring Home back. -->
++        <activity
++            android:name="io.github.pbanddev.tatami.PreviewActivity"
++            android:exported="true"
++            android:taskAffinity="io.github.pbanddev.tatamihome.plan"
++            android:theme="@style/Theme.Tatami"
++            android:screenOrientation="landscape">
++            <intent-filter>
++                <action android:name="android.intent.action.MAIN" />
++                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
++            </intent-filter>
++        </activity>
++
++        <!-- Tatami: the effects list over the live plan. Exported so the TV's screensaver settings can open it;
++             Launcher settings opens it too. Single-top, so a look given as an extra reaches it while it is open. -->
++        <activity
++            android:name="io.github.pbanddev.tatami.SettingsActivity"
++            android:exported="true"
++            android:taskAffinity="io.github.pbanddev.tatamihome.plan"
++            android:launchMode="singleTop"
++            android:theme="@style/Theme.Tatami"
++            android:screenOrientation="landscape" />
++
++        <!-- Tatami: the screensaver. Its name must not change: the TV's setting points at it (settings put secure
++             screensaver_components io.github.pbanddev.tatamihome/io.github.pbanddev.tatami.FloorPlanDream).
++             home/install.sh moves the setting from the old name, .FloorPlanDream, to this one. -->
++        <service
++            android:name="io.github.pbanddev.tatami.FloorPlanDream"
++            android:exported="true"
++            android:label="@string/tatami_dream_name"
++            android:permission="android.permission.BIND_DREAM_SERVICE">
++            <intent-filter>
++                <action android:name="android.service.dreams.DreamService" />
++                <category android:name="android.intent.category.DEFAULT" />
++            </intent-filter>
++            <meta-data
++                android:name="android.service.dream"
++                android:resource="@xml/dream_info" />
++        </service>
+     </application>
+ </manifest>
+diff --git a/app/src/main/java/com/gathin/tvhome/Config.java b/app/src/main/java/com/gathin/tvhome/Config.java
+index 41a166b..b2f0a31 100644
+--- a/app/src/main/java/com/gathin/tvhome/Config.java
++++ b/app/src/main/java/com/gathin/tvhome/Config.java
+@@ -260,6 +260,12 @@ final class Config {
+     final String glowStyle;
+     /** The focus highlight's look (config.xml, glass_style): {@link #GLASS_DEFAULT}, {@link #GLASS_RIM} or {@link #GLASS_HALO}. */
+     final String glassStyle;
++    /** Tatami: the animated floor plan behind Home instead of a wallpaper (config.xml / theme floor_plan). */
++    final boolean floorPlan;
++    /** Tatami: how dark the plan is behind the UI, 0 to 90 % (floor_plan_dim); it shows at full strength once the UI fades. */
++    final int floorPlanDim;
++    /** Tatami: minutes without a key before Home's UI fades to the plan alone (floor_plan_idle_minutes); 0 is off. */
++    final int floorPlanIdleMinutes;
+
+     static final String GLOW_RADIAL = "radial", GLOW_HORIZON = "horizon";
+     static final String GLASS_DEFAULT = "glass", GLASS_RIM = "rim", GLASS_HALO = "halo";
+@@ -303,7 +309,11 @@ final class Config {
+                    boolean handleViewInputs, boolean tileMenu, boolean dockEvenPadding, boolean dockBand, boolean cinematicDots, boolean cinematicWhiteFocus, boolean wifiStatusColor, int cinematicScrim, int cinematicArt,
+                    Map<String, Set<String>> wallpaperMoods, boolean gamepadPassthrough, boolean consumeVolumeKeys, boolean volumePausesFilter, boolean homeIgnoreChannelKeys, boolean powerOnHome, boolean waitStorage, boolean homeLongPressHome, boolean wifiStatusWarnings, List<String> topBarApps, boolean showGreeting, boolean headerWhite, boolean clockWallpaper, int clockWallpaperDim, boolean clockGlow, String glassStyle, boolean singleRow, boolean dockBandAll, boolean lunarDate, int lunarUtcOffset, boolean dateBelowClock, boolean vpnPill, String locale, boolean powerOnHomeAlways, boolean inputsConnectedOnly, boolean inputsCecStateOnly,
+                    int openOnStartNetworkWait, boolean openOnStartOnWake, boolean iconOnlyVpn, String clockFormat, boolean backOpensClock, boolean glowSnap,
+-                   boolean settingsKeyClearTask, boolean settingsButtonPanel) {
++                   boolean settingsKeyClearTask, boolean settingsButtonPanel,
++                   boolean floorPlan, int floorPlanDim, int floorPlanIdleMinutes) {
++        this.floorPlan = floorPlan;
++        this.floorPlanDim = floorPlanDim;
++        this.floorPlanIdleMinutes = floorPlanIdleMinutes;
+         this.handleViewInputs = handleViewInputs;
+         this.tileMenu = tileMenu;
+         this.inputKeycodes = inputKeycodes;
+@@ -558,6 +568,9 @@ final class Config {
+         String glassStyle = res.getString(R.string.glass_style);
+         boolean singleRow = res.getBoolean(R.bool.single_row);
+         boolean dockBandAll = res.getBoolean(R.bool.dock_band_all);
++        boolean floorPlan = res.getBoolean(R.bool.floor_plan);
++        int floorPlanDim = res.getInteger(R.integer.floor_plan_dim);
++        int floorPlanIdleMinutes = res.getInteger(R.integer.floor_plan_idle_minutes);
+         boolean applied = false;
+
+         File dir = dir(ctx);
+@@ -678,6 +691,9 @@ final class Config {
+             dockBandAll = bool(json, "dock_band_all", dockBandAll);
+             glowStyle = string(json, "glow_style", glowStyle);
+             glassStyle = string(json, "glass_style", glassStyle);
++            floorPlan = bool(json, "floor_plan", floorPlan);
++            floorPlanDim = integer(json, "floor_plan_dim", floorPlanDim, 0, 90);
++            floorPlanIdleMinutes = integer(json, "floor_plan_idle_minutes", floorPlanIdleMinutes, 0, 1440);
+         }
+         // A top-bar app is moved there, not copied: it leaves the grid.
+         for (String pkg : topBarApps) if (!hidden.contains(pkg)) hidden.add(pkg);
+@@ -722,6 +738,12 @@ final class Config {
+             wallpaper = chosen.isEmpty() ? null : chosen.get(0);
+             wallpaperEnabled = !chosen.isEmpty();
+         }
++        // Tatami: the floor plan is the background, so no wallpaper is decoded or drawn under it.
++        if (floorPlan) {
++            wallpaperEnabled = false;
++            wallpaper = null;
++            wallpapers.clear();
++        }
+         // A festive skin comes only from a theme; config.xml has no festival. seasonal_skin names one the same way
+         // but launchers before it ignore the key, so a theme can carry it without older ones showing the diya skin.
+         Festival festival = json == null ? Festival.NONE : Festival.parse(festivalName(json),
+@@ -742,7 +764,8 @@ final class Config {
+                 Math.max(0, Math.min(90, clockWallpaperDim)), clockGlow, glassStyle, singleRow && dockRow, dockBandAll, lunar, lunarOffset,
+                 dateBelowClock, vpnPill, locale, powerOnHomeAlways, inputsConnectedOnly, inputsCecStateOnly,
+                 Math.max(0, Math.min(600, openOnStartNetworkWait)), openOnStartOnWake, iconOnlyVpn, clockFormat, backOpensClock, glowSnap,
+-                settingsKeyClearTask, settingsButtonPanel);
++                settingsKeyClearTask, settingsButtonPanel,
++                floorPlan, Math.max(0, Math.min(90, floorPlanDim)), Math.max(0, floorPlanIdleMinutes));
+     }
+
+     /**
+diff --git a/app/src/main/java/com/gathin/tvhome/LauncherSettingsActivity.java b/app/src/main/java/com/gathin/tvhome/LauncherSettingsActivity.java
+index 60ea401..d8ca4fa 100644
+--- a/app/src/main/java/com/gathin/tvhome/LauncherSettingsActivity.java
++++ b/app/src/main/java/com/gathin/tvhome/LauncherSettingsActivity.java
+@@ -125,6 +125,14 @@ public final class LauncherSettingsActivity extends Activity {
+         }
+         wallpaperChoice = findViewById(R.id.wallpaperChoice);
+         wallpaperChoice.setOnClickListener(v -> showWallpaperPicker());
++        // Tatami: the floor plan replaces the wallpaper, so its effects take the wallpaper's row.
++        if (config.floorPlan) {
++            wallpaperChoice.setVisibility(View.GONE);
++            View effects = findViewById(R.id.floorPlanEffectsChoice);
++            effects.setVisibility(View.VISIBLE);
++            effects.setOnClickListener(v -> startActivity(
++                    new Intent(this, io.github.pbanddev.tatami.SettingsActivity.class)));
++        }
+         animationsChoice = findViewById(R.id.animationsChoice);
+         animationsChoice.setOnClickListener(v -> {
+             animations = !animations;
+diff --git a/app/src/main/java/com/gathin/tvhome/MainActivity.java b/app/src/main/java/com/gathin/tvhome/MainActivity.java
+index dcb1170..2bd3ebb 100644
+--- a/app/src/main/java/com/gathin/tvhome/MainActivity.java
++++ b/app/src/main/java/com/gathin/tvhome/MainActivity.java
+@@ -55,6 +55,7 @@ import android.text.style.ForegroundColorSpan;
+ import android.util.TypedValue;
+ import android.view.Gravity;
+ import android.view.KeyEvent;
++import android.view.MotionEvent;
+ import android.view.View;
+ import android.view.SoundEffectConstants;
+ import android.view.ViewGroup;
+@@ -77,6 +78,9 @@ import androidx.dynamicanimation.animation.SpringForce;
+ import androidx.recyclerview.widget.GridLayoutManager;
+ import androidx.recyclerview.widget.RecyclerView;
+
++import io.github.pbanddev.tatami.FloorPlanBackdrop;
++import io.github.pbanddev.tatami.FloorPlanView;
++
+ import java.io.File;
+ import java.io.IOException;
+ import java.time.LocalDate;
+@@ -127,6 +131,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
+     /** Back on Home opens ClockActivity (config.xml, back_opens_clock). */
+     private boolean backOpensClock;
+     private final Runnable showIdleClock = () -> startActivity(new Intent(this, ClockActivity.class));
++    /** Tatami: the floor plan behind Home and its idle fade (config floor_plan); null while that is off. */
++    private FloorPlanBackdrop floorPlan;
+     private String liveTvAction;
+     private String liveTvInputId;
+     /** The app library is on (config.xml, app_library): only then can the tile menu take an app off Home. */
+@@ -498,7 +504,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
+         festive = festival.active(LocalDate.now());
+         liveTvPkg = cfg.liveTvPackage;
+         homeIgnoreChannelKeys = cfg.homeIgnoreChannelKeys;
+-        idleClockMs = cfg.homeIdleClockMinutes * MINUTE_MS;
++        // Tatami: the floor plan, unless its OpenGL setup already failed on this install. Its idle fade takes the place
++        // of the idle clock.
++        boolean showPlan = cfg.floorPlan && !FloorPlanView.failedOnThisInstall(this);
++        idleClockMs = showPlan && cfg.floorPlanIdleMinutes > 0 ? 0 : cfg.homeIdleClockMinutes * MINUTE_MS;
+         backOpensClock = cfg.backOpensClock;
+         bootToLiveTv = cfg.bootToLiveTv;
+         bootInputId = LaunchActions.inputId(cfg.launchActions.get(cfg.liveTvPackage));
+@@ -524,6 +533,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
+         // the theme's background, so launch looks the same.
+         getWindow().setBackgroundDrawable(null);
+         wallpaperPlayer = new WallpaperPlayer(this, root, cfg);
++        if (showPlan) floorPlan = new FloorPlanBackdrop(this, root, cfg.floorPlanDim, cfg.floorPlanIdleMinutes);
+         sky = findViewById(R.id.sky);
+         sky.setIntensity(cfg.skyIntensity);
+         glass = findViewById(R.id.glass);
+@@ -1126,6 +1136,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
+         super.onResume();
+         resumed = true;
+         inFront = true;
++        if (floorPlan != null) floorPlan.resume();
+         // A festival that started or ended while Home was in the background: rebuild with or without it.
+         if (festive != festival.active(LocalDate.now())) {
+             recreate();
+@@ -1331,6 +1342,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
+     public void onUserInteraction() {
+         super.onUserInteraction();
+         restartIdleClock();
++        if (floorPlan != null) floorPlan.onUserInteraction();
+     }
+
+     private void restartIdleClock() {
+@@ -1343,6 +1355,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
+         super.onPause();
+         resumed = false;
+         inFront = false;
++        if (floorPlan != null) floorPlan.pause();
+         // No UP reaches a paused Home, so a vendor-key hold it saw go down would still open its app later.
+         // Only Home's own share is dropped: a key service that saw the same DOWN keeps its hold.
+         RemoteKeys.release(this);
+@@ -1410,6 +1423,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
+     @Override
+     public void onWindowFocusChanged(boolean hasFocus) {
+         super.onWindowFocusChanged(hasFocus);
++        if (floorPlan != null) floorPlan.onWindowFocusChanged(hasFocus);
+         if (hasFocus) {
+             startPendingSettingsReorder();
+             if (libraryFocusPending && appLibrary == null) focusLibrary();
+@@ -1480,6 +1494,19 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
+         return false;
+     }
+
++    /** Tatami: a touch or a pointer click on the faded, invisible UI only brings it back. */
++    @Override
++    public boolean dispatchTouchEvent(MotionEvent event) {
++        if (floorPlan != null && floorPlan.consumeMotion(event)) return true;
++        return super.dispatchTouchEvent(event);
++    }
++
++    @Override
++    public boolean dispatchGenericMotionEvent(MotionEvent event) {
++        if (floorPlan != null && floorPlan.consumeMotion(event)) return true;
++        return super.dispatchGenericMotionEvent(event);
++    }
++
+     // ---- reorder ---------------------------------------------------------------------------------
+
+     /** Blue the glass turns while reorder mode is on. */
+@@ -1496,6 +1523,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
+     public boolean dispatchKeyEvent(KeyEvent event) {
+         // A real key, not onUserInteraction: that also runs when the firmware starts Live TV over Home at power-on.
+         if (event.getAction() == KeyEvent.ACTION_DOWN) HomeKeyService.keyOnHome();
++        // Tatami: a key that only woke the faded UI goes no further.
++        if (floorPlan != null && floorPlan.consumeKey(event)) return true;
+         if (homeIgnoreChannelKeys && RemoteKeys.isChannelKey(event.getKeyCode())) return true;
+         // Vendor keys (TCL Netflix button, 4062) never reach the key services, only the focused window, so their
+         // "hold:" entries run here too or nowhere. Only while resumed: onPause releases Home's holds, and a DOWN
+diff --git a/app/src/main/res/layout/activity_launcher_settings.xml b/app/src/main/res/layout/activity_launcher_settings.xml
+index 601a7de..90ae50d 100644
+--- a/app/src/main/res/layout/activity_launcher_settings.xml
++++ b/app/src/main/res/layout/activity_launcher_settings.xml
+@@ -112,6 +112,14 @@
+             style="@style/SettingsRow"
+             android:layout_marginTop="28dp" />
+
++        <!-- Tatami: in the wallpaper's place while the floor plan is on (floor_plan). -->
++        <TextView
++            android:id="@+id/floorPlanEffectsChoice"
++            style="@style/SettingsRow"
++            android:layout_marginTop="28dp"
++            android:text="@string/floor_plan_effects"
++            android:visibility="gone" />
++
+         <TextView
+             android:id="@+id/animationsChoice"
+             style="@style/SettingsRow"
+diff --git a/app/src/main/res/values/config.xml b/app/src/main/res/values/config.xml
+index 9ee3e70..4831163 100644
+--- a/app/src/main/res/values/config.xml
++++ b/app/src/main/res/values/config.xml
+@@ -549,6 +549,20 @@
+          Live TV window does not keep the screen on (CVTE): there the system screensaver would start in the
+          middle of a programme. Can also be set with "home_idle_clock_minutes": 10 in a theme's config.json. -->
+     <integer name="home_idle_clock_minutes">0</integer>
++
++    <!-- Tatami: the animated floor plan behind Home, drawn with OpenGL, instead of a wallpaper. While it is on, the
++         theme's wallpaper is not shown. false gives the launcher's own background and wallpapers back.
++         Can also be set with "floor_plan": false in a theme's config.json. -->
++    <bool name="floor_plan">true</bool>
++    <!-- Tatami: how dark the plan is behind the clock, the pills and the tiles, 0 to 90 %, so their white text stays easy
++         to read. Once the UI fades (floor_plan_idle_minutes) the plan shows at full strength.
++         Can also be set with "floor_plan_dim" in a theme's config.json. -->
++    <integer name="floor_plan_dim">35</integer>
++    <!-- Tatami: minutes Home may sit untouched before its UI fades and only the plan shows; 0 turns it off. Any key
++         brings the UI back: an arrow, OK or Back only wakes it, and volume still changes the volume. While this is
++         on it takes the place of home_idle_clock_minutes. Can also be set with "floor_plan_idle_minutes". -->
++    <integer name="floor_plan_idle_minutes">2</integer>
++
+     <!-- Back on the Home screen opens the clock screensaver (ClockActivity, the same screen as
+          home_idle_clock_minutes). Back keeps working as usual inside apps and Settings; only Home's own Back
+          press changes. Off by default (Back does nothing on Home); a theme can set "back_opens_clock": true. -->
+diff --git a/app/src/main/res/values/styles.xml b/app/src/main/res/values/styles.xml
+index 2508912..5c376ae 100644
+--- a/app/src/main/res/values/styles.xml
++++ b/app/src/main/res/values/styles.xml
+@@ -4,6 +4,11 @@
+         <item name="android:windowBackground">@android:color/black</item>
+         <item name="android:colorBackground">@android:color/black</item>
+         <item name="android:windowAnimationStyle">@null</item>
++        <!-- Tatami: explicitly opaque (cleanyourtv PROMPT.md). The floor plan's GL surface shows through the window
++             it lives in, but the activity must never count as translucent, or the app behind keeps running. -->
++        <item name="android:windowIsTranslucent">false</item>
++        <item name="android:windowIsFloating">false</item>
++        <item name="android:windowSwipeToDismiss">false</item>
+     </style>
+
+     <!-- Frosted pill, tvOS style. -->

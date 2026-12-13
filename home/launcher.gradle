@@ -1,0 +1,71 @@
+// Build from a committed tree. Never read a checkout's personal config.xml or edit its files.
+def tag = 'v3.7.0'
+def revision = 'e48b61303a96f5b1af30b9b879355d3d8863c72a'
+def patch = rootProject.file('launcher.patch')
+def patchId = java.security.MessageDigest.getInstance('SHA-256').digest(patch.bytes).encodeHex().toString()
+def cache = rootProject.file('.gradle/launcher')
+def source = new File(cache, revision.take(12) + '-' + patchId.take(16))
+
+if (!source.isDirectory()) {
+    def checkout = System.getenv('CLEANYOURTV')
+    def upstream = checkout ? file(checkout) : rootProject.file('../../cleanyourtv')
+    def hasRevision = { dir ->
+        dir.isDirectory() && providers.exec {
+            commandLine 'git', '-C', dir, 'cat-file', '-e', revision + '^{commit}'
+            ignoreExitValue = true
+        }.result.get().exitValue == 0
+    }
+    cache.mkdirs()
+    if (!hasRevision(upstream)) {
+        upstream = new File(cache, tag)
+        if (!upstream.exists()) {
+            if (gradle.startParameter.offline) {
+                throw new GradleException("Build once online or point CLEANYOURTV at a clone containing $revision")
+            }
+            providers.exec {
+                commandLine 'gh', 'repo', 'clone', 'Gathin23/cleanyourtv', upstream,
+                        '--', '--depth=1', '--branch', tag, '--filter=blob:none', '--no-checkout'
+            }.result.get()
+        }
+        if (!hasRevision(upstream)) throw new GradleException("Expected CleanYourTV $tag at $revision")
+    }
+
+    // Only expose a complete tree. A failed patch must never leave a usable half-built launcher.
+    def stage = java.nio.file.Files.createTempDirectory(cache.toPath(), 'stage-').toFile()
+    try {
+        def zip = new File(stage, 'launcher.zip')
+        providers.exec {
+            commandLine 'git', '-C', upstream, '-c', 'core.autocrlf=false', 'archive',
+                    '--format=zip', '-o', zip, revision + ':launcher/app', 'src'
+        }.result.get()
+        copy {
+            from zipTree(zip)
+            into stage
+            // The plan library supplies Tatami's banner and icon.
+            exclude 'src/main/res/drawable-nodpi/banner.jpg', 'src/main/res/mipmap-xhdpi/ic_launcher.jpg'
+        }
+        zip.delete()
+        def repo = rootProject.projectDir.parentFile
+        def target = repo.toPath().relativize(stage.toPath()).toString().replace('\\', '/')
+        def applyPatch = providers.exec {
+            workingDir repo
+            commandLine 'git', 'apply', '-p2', "--directory=$target", patch
+            ignoreExitValue = true
+        }
+        if (applyPatch.result.get().exitValue != 0) {
+            throw new GradleException("Cannot apply launcher.patch to $tag. " + applyPatch.standardError.asText.get().trim())
+        }
+        java.nio.file.Files.move(stage.toPath(), source.toPath())
+    } finally {
+        delete stage
+    }
+}
+
+android.sourceSets {
+    main {
+        manifest.srcFile new File(source, 'src/main/AndroidManifest.xml')
+        java.srcDir new File(source, 'src/main/java')
+        res.srcDir new File(source, 'src/main/res')
+    }
+    test.java.srcDir new File(source, 'src/test/java')
+}

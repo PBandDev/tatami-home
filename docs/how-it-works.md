@@ -148,23 +148,41 @@ its tile's rooms, steps and joins and how its walls move.
 
 ## Based on cleanyourtv's launcher
 
-Tatami Home's launcher (`home/app/`) is cleanyourtv's `launcher/` at commit `6e8615eb`, with its config defaults.
-Its classes keep their package, `com.gathin.tvhome` (the Gradle namespace), so later upstream fixes copy in
-cleanly. The installed app is `io.github.pbanddev.tatamihome`, next to cleanyourtv's own. What Tatami changed in
-those files:
+Tatami Home builds against [CleanYourTV 3.7.0](https://github.com/Gathin23/cleanyourtv/releases/tag/v3.7.0)
+at [`e48b6130`](https://github.com/Gathin23/cleanyourtv/commit/e48b61303a96f5b1af30b9b879355d3d8863c72a).
+[`home/launcher.gradle`](../home/launcher.gradle) extracts the committed `launcher/app/src` tree, including
+its tests, skips the stock banner and icon, and applies [`home/launcher.patch`](../home/launcher.patch).
+It caches the result under `home/.gradle/launcher/` by revision and patch digest. An incomplete patch stops
+the build before that source can be used. Make changes in the patch or in `home/app/src/`, outside the cache.
+
+The launcher classes keep their `com.gathin.tvhome` namespace. The installed app is
+`io.github.pbanddev.tatamihome`, so the stock launcher can stay installed. The patch changes seven files.
 
 - `MainActivity`: the plan and the idle fade (`FloorPlanBackdrop`), a few lines.
 - `Config` and `config.xml`: the three `floor_plan` keys.
 - `LauncherSettingsActivity` and its layout: the Floor plan effects row, in place of the Wallpaper row.
 - `styles.xml`: the window theme says it is opaque, as cleanyourtv's `PROMPT.md` asks.
 - The manifest: Tatami's name, icon and banner, and its preview, effects list and screensaver.
-- `home/tools/theme.sh` and `home/tools/theme_restart.py`: Tatami Home's package; `tv.py` comes from the
-  cleanyourtv checkout.
+
+The separate `home/tools/theme.sh` and `home/tools/theme_restart.py` target Tatami Home. Installation uses
+`tv.py` from the launcher checkout.
 
 `FloorPlanBackdrop` and `IdleFade` (the plan behind Home, and the fade) live in `home/app/`, in the plan's
 package, `io.github.pbanddev.tatami`.
 
 `floor_plan_idle_minutes` takes the place of the launcher's `home_idle_clock_minutes`.
+
+### Updating the launcher
+
+1. Set the release tag and full commit in [`home/launcher.gradle`](../home/launcher.gradle). Check the
+   upstream build dependencies, SDK levels and licenses against the ones in `home/`.
+2. If the patch needs changes, work in a clean checkout of the new release. Apply the old patch from
+   that repo's root with `git apply --reject --directory=launcher /path/to/home/launcher.patch`. Resolve any
+   conflicts there and regenerate it with `git -c diff.suppressBlankEmpty=true diff --relative=launcher
+   --output=/path/to/home/launcher.patch -- launcher/app/src`. Keep personal settings out of that checkout.
+3. From this repo run `./gradlew -p home testReleaseUnitTest lintRelease assembleRelease`.
+   On the TV check that opening Home shows the moving plan, the first navigation key after the idle fade
+   only wakes the dock, and leaving the screensaver brings Home back.
 
 ## Small facts
 

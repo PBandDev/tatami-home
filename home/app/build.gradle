@@ -3,9 +3,7 @@ plugins {
 }
 
 android {
-    // The launcher's classes keep their upstream package (cleanyourtv's launcher/, com.gathin.tvhome), so its
-    // files stay as upstream wrote them and later fixes copy in cleanly. Tatami itself is the plan module
-    // (../plan, package io.github.pbanddev.tatami). The installed app is applicationId below, not this.
+    // Keep the upstream Java namespace and install alongside the stock Home app.
     namespace 'com.gathin.tvhome'
     compileSdk 34
 
@@ -13,8 +11,8 @@ android {
         applicationId 'io.github.pbanddev.tatamihome'
         minSdk 26
         targetSdk 34
-        versionCode 3
-        versionName '0.3'
+        versionCode 4
+        versionName '0.4'
     }
 
     buildTypes {
@@ -46,3 +44,5 @@ dependencies {
     implementation 'androidx.dynamicanimation:dynamicanimation:1.0.0'
     testImplementation 'junit:junit:4.13.2'
 }
+
+apply from: rootProject.file('launcher.gradle')

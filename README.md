@@ -32,12 +32,17 @@ You need only one of the two.
 
 ## Install Tatami Home
 
-You need:
+Build requirements
 
-- JDK 17 and the Android SDK (platform 34, build-tools 34.0.0).
-- A [cleanyourtv](https://github.com/Gathin23/cleanyourtv) checkout in a folder next to this repo, with its
-  `tools/venv` set up as its README says. The install script uses it to talk to the TV. If it is somewhere
-  else, set `CLEANYOURTV` to its full path.
+- [JDK 17](https://openjdk.org/projects/jdk/17/) and the [Android SDK](https://developer.android.com/tools) (platform 34, build-tools 34.0.0).
+- [Git](https://git-scm.com/) and a [CleanYourTV](https://github.com/Gathin23/cleanyourtv) checkout next to
+  this repo, with its `tools/venv` set up for installation. For a checkout elsewhere, set `CLEANYOURTV` to
+  its absolute path.
+
+The Home build uses [CleanYourTV 3.7.0](https://github.com/Gathin23/cleanyourtv/releases/tag/v3.7.0).
+It reads the pinned commit directly, so the branch and any personal settings in your checkout stay untouched.
+If the checkout lacks that commit, the first build uses a signed-in [GitHub CLI](https://cli.github.com/)
+to fetch a separate build copy. Later builds reuse the prepared source. The standalone add-on skips this step.
 
 ```bash
 ./gradlew -p home testReleaseUnitTest assembleRelease
@@ -49,7 +54,7 @@ Your old launcher stays installed, so you can always go back. `--home` prints th
 
 ## Or install only the add-on
 
-Same needs as above. The script builds the add-on, installs it, makes it the TV's screensaver and opens it once:
+Use the same build requirements. The script builds the add-on, installs it, sets it as the TV's screensaver and opens it once.
 
 ```bash
 TV_HOST=192.168.1.50 ./install.sh                # macOS, Linux, Git Bash
