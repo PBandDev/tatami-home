@@ -41,8 +41,8 @@ Build requirements
 
 The Home build uses [CleanYourTV 3.7.0](https://github.com/Gathin23/cleanyourtv/releases/tag/v3.7.0).
 It reads the pinned commit directly, so the branch and any personal settings in your checkout stay untouched.
-If the checkout lacks that commit, the first build uses a signed-in [GitHub CLI](https://cli.github.com/)
-to fetch a separate build copy. Later builds reuse the prepared source. The standalone add-on skips this step.
+If the checkout lacks that commit, the first build fetches a separate build copy with Git, with no login.
+Later builds reuse the prepared source. The standalone add-on skips this step.
 
 ```bash
 ./gradlew -p home testReleaseUnitTest assembleRelease

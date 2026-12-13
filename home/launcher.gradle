@@ -23,8 +23,8 @@ if (!source.isDirectory()) {
                 throw new GradleException("Build once online or point CLEANYOURTV at a clone containing $revision")
             }
             providers.exec {
-                commandLine 'gh', 'repo', 'clone', 'Gathin23/cleanyourtv', upstream,
-                        '--', '--depth=1', '--branch', tag, '--filter=blob:none', '--no-checkout'
+                commandLine 'git', 'clone', '--depth=1', '--branch', tag, '--filter=blob:none', '--no-checkout',
+                        'https://github.com/Gathin23/cleanyourtv.git', upstream
             }.result.get()
         }
         if (!hasRevision(upstream)) throw new GradleException("Expected CleanYourTV $tag at $revision")
